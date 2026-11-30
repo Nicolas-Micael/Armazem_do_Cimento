@@ -14,7 +14,9 @@ import { usernameSchema, passwordSchema } from "../src/modules/users/users.schem
 async function main() {
   const existingAdmins = await prisma.user.count({ where: { role: "ADMIN" } });
   if (existingAdmins > 0) {
-    console.log("Já existe um ADM cadastrado. Nada a fazer.");
+    console.log(
+      "Já existe um ADM cadastrado. Nada a fazer. O seed NUNCA troca a senha de um ADM existente; para redefinir use: npm run admin:reset -- --usuario <nome>",
+    );
     return;
   }
 
@@ -39,7 +41,7 @@ async function main() {
       mustChangePassword: true,
     },
   });
-  console.log(`ADM "${admin.username}" criado. No primeiro acesso, o sistema vai pedir uma senha nova.`);
+  console.log(`ADM "${admin.username}" criado com senha de ${password.data.length} caracteres (confira se é o tamanho da senha que você escreveu no .env). No primeiro acesso, o sistema vai pedir uma senha nova.`);
 }
 
 main().finally(() => prisma.$disconnect());
