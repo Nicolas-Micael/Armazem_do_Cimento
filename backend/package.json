@@ -16,6 +16,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "db:seed": "prisma db seed",
+    "admin:diagnose": "tsx scripts/admin-access.ts diagnose",
+    "admin:reset": "tsx scripts/admin-access.ts reset",
     "test:db:prepare": "prisma migrate deploy --config prisma.config.testdb.ts"
   },
   "engines": {
