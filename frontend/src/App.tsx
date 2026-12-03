@@ -11,6 +11,7 @@ import { OrdersPage } from "./features/orders/OrdersPage";
 import { OrderFormPage } from "./features/orders/OrderFormPage";
 import { OrderDetailPage } from "./features/orders/OrderDetailPage";
 import { MyAccountPage } from "./features/account/MyAccountPage";
+import { SalesReportPage } from "./features/reports/SalesReportPage";
 import { ModuleInDevelopmentPage } from "./features/placeholder/ModuleInDevelopmentPage";
 import { NAV_GROUPS } from "./components/navigation";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
@@ -45,6 +46,7 @@ export function App() {
             <Route path="/pedidos/:id/editar" element={<OrderFormPage key="editar" />} />
             <Route path="/clientes" element={<CustomersPage />} />
             <Route path="/produtos" element={<ProductsPage />} />
+            <Route path="/relatorios/vendas" element={<SalesReportPage />} />
             <Route path="/minha-conta" element={<MyAccountPage />} />
             {/* Módulos ainda não construídos: gerados a partir do menu, sem dados falsos. */}
             {NAV_GROUPS.flatMap((group) => group.items)

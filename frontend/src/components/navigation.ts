@@ -50,7 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Relatórios",
     items: [
       { label: "Relatório de Saídas", path: "/relatorios/saidas", icon: "report", implemented: false },
-      { label: "Relatório de Vendas", path: "/relatorios/vendas", icon: "report", implemented: false },
+      { label: "Relatório de Vendas", path: "/relatorios/vendas", icon: "report", implemented: true },
       { label: "Relatório por Cliente", path: "/relatorios/clientes", icon: "report", implemented: false },
       { label: "Relatório por Produto", path: "/relatorios/produtos", icon: "report", implemented: false },
     ],
