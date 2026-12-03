@@ -116,7 +116,8 @@ model Customer {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  orders Order[]
+  orders   Order[]
+  payments Payment[]
 
   @@index([name])
   @@map("customers")
@@ -357,8 +358,13 @@ model ReceivingAccount {
 /// Totais (recebido, a compensar, saldo) não são gravados: são calculados dos pagamentos.
 model Payment {
   id          String           @id @default(uuid())
-  orderId     String           @map("order_id")
-  order       Order            @relation(fields: [orderId], references: [id])
+  /// Vazio nos recebimentos ainda não ligados a uma saída (ex.: um Pix recebido que ainda não foi identificado).
+  orderId     String?          @map("order_id")
+  order       Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Cliente do recebimento. Nos pagamentos de uma saída é o cliente da saída; nos avulsos pode ficar
+  /// vazio ("cliente não identificado") e ser preenchido depois, sem criar outro lançamento.
+  customerId  String?          @map("customer_id")
+  customer    Customer?        @relation(fields: [customerId], references: [id], onDelete: Restrict)
   method      PaymentMethod
   accountId   String           @map("account_id")
   account     ReceivingAccount @relation(fields: [accountId], references: [id])
@@ -383,6 +389,8 @@ model Payment {
   history PaymentStatusHistory[]
 
   @@index([orderId])
+  @@index([customerId])
+  @@index([receivedAt])
   @@index([status])
   @@index([method])
   @@index([accountId])

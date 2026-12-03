@@ -37,7 +37,7 @@ export async function lockOrder(tx: Tx, orderId: string) {
   if (rows.length === 0) throw new NotFoundError("Saída não encontrada.");
 }
 
-async function accountNames(db: Tx | typeof prisma) {
+export async function accountNames(db: Tx | typeof prisma) {
   const accounts = await db.receivingAccount.findMany();
   return new Map(accounts.map((account) => [account.id, account.name]));
 }
@@ -46,7 +46,7 @@ async function accountNames(db: Tx | typeof prisma) {
  * Descobre a conta de destino do pagamento (decisão 4 e leitura P-D-3).
  * Cheque → Carteira de cheques; dinheiro → Caixa físico; demais → conta bancária escolhida.
  */
-async function resolveAccount(tx: Tx, method: PaymentMethod, accountId: string | undefined) {
+export async function resolveAccount(tx: Tx, method: PaymentMethod, accountId: string | undefined) {
   const wanted = method === "CHECK" ? "CHECK_WALLET" : method === "CASH" ? "CASH_BOX" : null;
   if (wanted) {
     const account = await tx.receivingAccount.findUniqueOrThrow({ where: { code: wanted } });
@@ -65,6 +65,48 @@ async function resolveAccount(tx: Tx, method: PaymentMethod, accountId: string |
     throw new ValidationError(message, [{ field: "accountId", message }]);
   }
   return account;
+}
+
+/**
+ * Grava o lançamento (situação inicial pelo meio), o histórico e a auditoria.
+ * Usado pelos pagamentos de uma saída e pelos recebimentos avulsos (sem saída), sempre dentro de uma transação.
+ */
+export async function createPaymentRow(
+  tx: Tx,
+  actorId: string,
+  target: { orderId: string | null; customerId: string | null },
+  input: CreatePaymentInput,
+  amount: Decimal,
+  accountId: string,
+) {
+  const status = initialStatus(input.method);
+  const created = await tx.payment.create({
+    data: {
+      orderId: target.orderId,
+      customerId: target.customerId,
+      method: input.method,
+      accountId,
+      amount: amount.toFixed(2),
+      receivedAt: toDate(input.receivedAt ?? todayInBusinessZone()),
+      status,
+      confirmedAt: status === "CONFIRMED" ? new Date() : null,
+      notes: input.notes ?? null,
+      checkNumber: input.check?.number ?? null,
+      checkBank: input.check?.bank ?? null,
+      checkExpectedClearing: input.check ? toDate(input.check.expectedClearingDate) : null,
+      createdById: actorId,
+      history: { create: { fromStatus: null, toStatus: status, toAccountId: accountId, changedById: actorId } },
+    },
+    include: paymentInclude,
+  });
+  await recordAudit(tx, {
+    userId: actorId,
+    action: "payment.create",
+    entityType: "payment",
+    entityId: created.id,
+    after: paymentAuditSnapshot(created),
+  });
+  return created;
 }
 
 /** Registra um pagamento da saída. */
@@ -99,32 +141,7 @@ export async function registerPayment(actorId: string, orderId: string, input: C
       throw new ConflictError(message);
     }
 
-    const status = initialStatus(input.method);
-    const created = await tx.payment.create({
-      data: {
-        orderId,
-        method: input.method,
-        accountId: account.id,
-        amount: amount.toFixed(2),
-        receivedAt: toDate(input.receivedAt ?? todayInBusinessZone()),
-        status,
-        confirmedAt: status === "CONFIRMED" ? new Date() : null,
-        notes: input.notes ?? null,
-        checkNumber: input.check?.number ?? null,
-        checkBank: input.check?.bank ?? null,
-        checkExpectedClearing: input.check ? toDate(input.check.expectedClearingDate) : null,
-        createdById: actorId,
-        history: { create: { fromStatus: null, toStatus: status, toAccountId: account.id, changedById: actorId } },
-      },
-      include: paymentInclude,
-    });
-    await recordAudit(tx, {
-      userId: actorId,
-      action: "payment.create",
-      entityType: "payment",
-      entityId: created.id,
-      after: paymentAuditSnapshot(created),
-    });
+    const created = await createPaymentRow(tx, actorId, { orderId, customerId: order.customerId }, input, amount, account.id);
     return toPublicPayment(created, await accountNames(tx));
   });
 }

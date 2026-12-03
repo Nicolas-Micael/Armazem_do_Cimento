@@ -24,7 +24,12 @@ export interface PaymentHistoryEntry {
 
 export interface Payment {
   id: string;
-  orderId: string;
+  /** Vazio nos recebimentos avulsos (sem saída). */
+  orderId: string | null;
+  orderCode: string | null;
+  /** Vazio = cliente ainda não identificado. */
+  customerId: string | null;
+  customerName: string | null;
   method: PaymentMethod;
   account: ReceivingAccount;
   /** Dinheiro como texto, ex.: "250.50". */

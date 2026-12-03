@@ -11,6 +11,7 @@ import { OrdersPage } from "./features/orders/OrdersPage";
 import { OrderFormPage } from "./features/orders/OrderFormPage";
 import { OrderDetailPage } from "./features/orders/OrderDetailPage";
 import { MyAccountPage } from "./features/account/MyAccountPage";
+import { ReceiptsPage } from "./features/receipts/ReceiptsPage";
 import { SellersPage } from "./features/sellers/SellersPage";
 import { SalesReportPage } from "./features/reports/SalesReportPage";
 import { ModuleInDevelopmentPage } from "./features/placeholder/ModuleInDevelopmentPage";
@@ -48,6 +49,7 @@ export function App() {
             <Route path="/clientes" element={<CustomersPage />} />
             <Route path="/produtos" element={<ProductsPage />} />
             <Route path="/vendedores" element={<SellersPage />} />
+            <Route path="/financeiro/recebimentos" element={<ReceiptsPage />} />
             <Route path="/relatorios/vendas" element={<SalesReportPage />} />
             <Route path="/minha-conta" element={<MyAccountPage />} />
             {/* Módulos ainda não construídos: gerados a partir do menu, sem dados falsos. */}
