@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
-import { confirmOrder, getOrder, getOrderHistory, type Order, type OrderHistoryEvent } from "../../api/orders";
+import { changeOrderSeller, confirmOrder, getOrder, getOrderHistory, type Order, type OrderHistoryEvent } from "../../api/orders";
 import { formatDate, formatDateTime, formatDocument, formatMoney } from "../../lib/format";
 import { DELIVERY_MODE_LABELS, OPERATION_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../../lib/labels";
 import { FormErrors } from "../../components/FormErrors";
 import { formatInteger } from "../../lib/format";
 import { useAuth } from "../auth/AuthContext";
 import { PaymentsSection } from "../payments/PaymentsSection";
+import { listSellers, type Seller } from "../../api/sellers";
 import { OrderStatusActions } from "./OrderStatusActions";
 import { StatusBadge } from "./StatusBadge";
 
@@ -27,6 +28,11 @@ export function OrderDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Correção do vendedor depois da confirmação: só o ADM (o backend também confere).
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  const [changingSeller, setChangingSeller] = useState(false);
+  const [newSellerId, setNewSellerId] = useState("");
+  const [sellerError, setSellerError] = useState<unknown>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -55,6 +61,34 @@ export function OrderDetailPage() {
       setNotice(`Saída ${confirmed.code} confirmada. Ela já aparece nos indicadores do painel.`);
     } catch (err) {
       setConfirmError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function openSellerChange() {
+    setChangingSeller(true);
+    setNewSellerId("");
+    setSellerError(null);
+    try {
+      setSellers((await listSellers({ status: "active", pageSize: 100 })).sellers);
+    } catch (err) {
+      setSellerError(err);
+    }
+  }
+
+  async function handleChangeSeller() {
+    if (!order || !newSellerId) return;
+    setSubmitting(true);
+    setSellerError(null);
+    try {
+      const { order: updated } = await changeOrderSeller(order.id, { version: order.version, sellerId: newSellerId });
+      setOrder(updated);
+      getOrderHistory(updated.id).then(({ events }) => setHistory(events)).catch(() => undefined);
+      setChangingSeller(false);
+      setNotice(`Vendedor da saída ${updated.code} corrigido para ${updated.sellerName}.`);
+    } catch (err) {
+      setSellerError(err);
     } finally {
       setSubmitting(false);
     }
@@ -180,6 +214,48 @@ export function OrderDetailPage() {
             {order.customerName}
             {order.customerDocument && <span className="muted"> · {formatDocument(order.customerDocument)}</span>}
           </p>
+        </div>
+        <div>
+          <span className="muted small">Vendedor</span>
+          <p>
+            {order.sellerName ?? <span className="muted">Sem vendedor</span>}
+            {user?.role === "ADMIN" && order.status !== "PENDING" && order.status !== "CANCELLED" && !changingSeller && (
+              <>
+                {" "}
+                <button type="button" className="button-link" onClick={() => void openSellerChange()}>
+                  Corrigir
+                </button>
+              </>
+            )}
+          </p>
+          {changingSeller && (
+            <div className="inline-edit">
+              <select value={newSellerId} onChange={(e) => setNewSellerId(e.target.value)} aria-label="Novo vendedor">
+                <option value="">Escolha o vendedor</option>
+                {sellers
+                  .filter((seller) => seller.id !== order.sellerId)
+                  .map((seller) => (
+                    <option key={seller.id} value={seller.id}>
+                      {seller.name}
+                    </option>
+                  ))}
+              </select>
+              <FormErrors error={sellerError} />
+              <div className="form-actions">
+                <button type="button" className="button-primary" disabled={!newSellerId || submitting} onClick={() => void handleChangeSeller()}>
+                  Salvar vendedor
+                </button>
+                <button type="button" className="button-secondary" onClick={() => setChangingSeller(false)} disabled={submitting}>
+                  Voltar
+                </button>
+                {sellerError instanceof ApiError && sellerError.status === 409 && (
+                  <button type="button" className="button-link" onClick={() => void reloadOrder()}>
+                    Recarregar saída
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         <div>
           <span className="muted small">Registrado em</span>

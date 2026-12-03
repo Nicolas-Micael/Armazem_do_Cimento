@@ -76,6 +76,7 @@ function itemsText(value: unknown): string {
 const FIELDS: { field: string; label: string; format: (value: unknown) => string }[] = [
   { field: "status", label: "Situação", format: labelOf(STATUS_LABELS) },
   { field: "customerName", label: "Cliente", format: text },
+  { field: "sellerName", label: "Vendedor", format: text },
   { field: "operationType", label: "Tipo de operação", format: labelOf({ SALE: "Venda" }) },
   { field: "items", label: "Itens", format: itemsText },
   { field: "freightAmount", label: "Frete", format: money },
@@ -116,6 +117,7 @@ const TITLES: Record<string, string> = {
   "order.advance": "Situação avançada",
   "order.revert": "Situação retornada",
   "order.cancel": "Saída cancelada",
+  "order.change_seller": "Vendedor corrigido",
 };
 
 export async function getOrderHistory(orderId: string): Promise<{ events: OrderHistoryEvent[] }> {

@@ -33,6 +33,9 @@ export interface Order {
   customerId: string;
   customerName: string;
   customerDocument: string | null;
+  /** Vendedor responsável; vazio nas saídas anteriores ao cadastro de vendedores. */
+  sellerId: string | null;
+  sellerName: string | null;
   items: OrderItem[];
   subtotal: string;
   freightAmount: string;
@@ -67,6 +70,7 @@ export interface Order {
 /** O que o formulário envia. Dinheiro sempre como texto no formato da API ("38.90"). */
 export interface OrderData {
   customerId: string;
+  sellerId: string;
   items: { productId: string; quantity: number; unitPrice?: string; discount: Discount | null }[];
   freightAmount: string;
   discount: Discount | null;
@@ -115,6 +119,8 @@ export interface OrderListParams {
   from?: string;
   to?: string;
   customerId?: string;
+  /** Id do vendedor ou "none" (sem vendedor). */
+  sellerId?: string;
   productId?: string;
   paymentTerm?: PaymentTerm | "all";
   sortBy?: OrderSortField;
@@ -193,4 +199,9 @@ export function revertOrder(id: string, data: { version: number; reason: string 
 /** Cancela a saída (só ADM), com motivo. */
 export function cancelOrder(id: string, data: { version: number; reason: string }) {
   return apiRequest<{ order: Order }>(`/orders/${id}/cancel`, jsonBody("POST", data));
+}
+
+/** Corrige o vendedor de uma saída já confirmada (só ADM). */
+export function changeOrderSeller(id: string, data: { version: number; sellerId: string }) {
+  return apiRequest<{ order: Order }>(`/orders/${id}/seller`, jsonBody("POST", data));
 }

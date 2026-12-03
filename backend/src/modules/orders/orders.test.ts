@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { createTestUser, loginAs, resetDatabase } from "../../../tests/helpers.js";
+import { createTestUser, loginAs, resetDatabase, TEST_SELLER_ID } from "../../../tests/helpers.js";
 
 const app = createApp();
 
@@ -29,6 +29,7 @@ async function setup() {
 function baseOrder(customerId: string, productId: string) {
   return {
     customerId,
+    sellerId: TEST_SELLER_ID,
     items: [{ productId, quantity: 40 }],
     freightAmount: "120.00",
     paymentTerm: "TERM_15_DAYS",

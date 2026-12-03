@@ -47,3 +47,7 @@ export async function revert(req: Request<{ id: string }>, res: Response) {
 export async function cancel(req: Request<{ id: string }>, res: Response) {
   res.json({ order: await statusService.cancelOrder(req.auth!.user.id, req.params.id, req.body) });
 }
+
+export async function changeSeller(req: Request<{ id: string }>, res: Response) {
+  res.json({ order: await ordersService.changeOrderSeller(req.auth!.user.id, req.params.id, req.body) });
+}

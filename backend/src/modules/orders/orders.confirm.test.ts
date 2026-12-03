@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { createTestUser, loginAs, resetDatabase } from "../../../tests/helpers.js";
+import { createTestUser, loginAs, resetDatabase, TEST_SELLER_ID } from "../../../tests/helpers.js";
 
 const app = createApp();
 
@@ -19,7 +19,7 @@ async function setup() {
   const financeiro = await loginAs(app, "caixa1");
   // O pedido é criado pelo Financeiro (atendimento), como na operação real.
   const created = await financeiro.post("/api/orders").send({
-    customerId: customer.id,
+    customerId: customer.id, sellerId: TEST_SELLER_ID,
     items: [{ productId: product.id, quantity: 40 }],
     freightAmount: "120.00",
     paymentTerm: "TERM_15_DAYS",
@@ -90,7 +90,7 @@ describe("POST /api/orders/:id/confirm", () => {
     const { admin, financeiro, order, customer, product } = await setup();
     const edit = await financeiro.put(`/api/orders/${order.id}`).send({
       version: order.version,
-      customerId: customer.id,
+      customerId: customer.id, sellerId: TEST_SELLER_ID,
       items: [{ productId: product.id, quantity: 60 }],
       freightAmount: "120.00",
       paymentTerm: "TERM_15_DAYS",
@@ -125,7 +125,7 @@ describe("POST /api/orders/:id/confirm", () => {
     const confirmed = await admin.post(`/api/orders/${order.id}/confirm`).send({ version: order.version });
     const edit = await financeiro.put(`/api/orders/${order.id}`).send({
       version: confirmed.body.order.version,
-      customerId: customer.id,
+      customerId: customer.id, sellerId: TEST_SELLER_ID,
       items: [{ productId: product.id, quantity: 1, unitPrice: "1.00" }],
       freightAmount: "0",
       paymentTerm: "IMMEDIATE",
@@ -156,7 +156,7 @@ describe("POST /api/orders/:id/confirm", () => {
     const [edit, confirm] = await Promise.all([
       financeiro.put(`/api/orders/${order.id}`).send({
         version: order.version,
-        customerId: customer.id,
+        customerId: customer.id, sellerId: TEST_SELLER_ID,
         items: [{ productId: product.id, quantity: 99 }],
         freightAmount: "0",
         paymentTerm: "IMMEDIATE",

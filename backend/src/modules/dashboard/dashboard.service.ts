@@ -22,12 +22,16 @@ const TZ = Prisma.raw(`'${BUSINESS_TIME_ZONE}'`);
 const DATE_COLUMN = Prisma.raw("o.created_at");
 
 /** Condição SQL: saída efetivada dentro do período (dias inteiros, horário de Brasília). */
-function effectiveInPeriod(period: Period) {
+function effectiveInPeriod(period: Period, sellerId?: string) {
   const start = period.from;
   const endExclusive = addDays(period.to, 1);
+  // Vendedor (só no relatório de vendas): um vendedor específico ou "none" = saídas sem vendedor.
+  const seller =
+    sellerId === undefined ? Prisma.empty : sellerId === "none" ? Prisma.sql`AND o.seller_id IS NULL` : Prisma.sql`AND o.seller_id = ${sellerId}`;
   return Prisma.sql`o.status::text IN (${Prisma.join([...EFFECTIVE_STATUSES])})
     AND ${DATE_COLUMN} >= (${start}::date)::timestamp AT TIME ZONE ${TZ}
-    AND ${DATE_COLUMN} < (${endExclusive}::date)::timestamp AT TIME ZONE ${TZ}`;
+    AND ${DATE_COLUMN} < (${endExclusive}::date)::timestamp AT TIME ZONE ${TZ}
+    ${seller}`;
 }
 
 export interface Totals {
@@ -38,8 +42,8 @@ export interface Totals {
   customersServed: number;
 }
 
-export async function totalsFor(period: Period): Promise<Totals> {
-  const where = effectiveInPeriod(period);
+export async function totalsFor(period: Period, sellerId?: string): Promise<Totals> {
+  const where = effectiveInPeriod(period, sellerId);
   const [orders] = await prisma.$queryRaw<{ orders_count: number; revenue: string; customers: number }[]>`
     SELECT COUNT(*)::int AS orders_count,
            COALESCE(SUM(o.total), 0)::text AS revenue,

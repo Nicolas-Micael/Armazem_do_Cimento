@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { createTestUser, loginAs, resetDatabase } from "../../../tests/helpers.js";
+import { createTestUser, loginAs, resetDatabase, TEST_SELLER_ID } from "../../../tests/helpers.js";
 
 const app = createApp();
 
@@ -23,6 +23,7 @@ async function setup(options: { quantity?: number; paymentTerm?: string; confirm
   const financeiro = await loginAs(app, "caixa1");
   const created = await financeiro.post("/api/orders").send({
     customerId: customer.id,
+    sellerId: TEST_SELLER_ID,
     items: [{ productId: product.id, quantity: options.quantity ?? 10 }],
     paymentTerm: options.paymentTerm ?? "IMMEDIATE",
     deliveryMode: "PICKUP",
