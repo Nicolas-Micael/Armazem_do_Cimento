@@ -15,6 +15,7 @@ import { productsRouter } from "./modules/products/products.routes.js";
 import { ordersRouter } from "./modules/orders/orders.routes.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
 
 export function createApp() {
@@ -43,6 +44,7 @@ export function createApp() {
   app.use("/api/orders", ordersRouter);
   app.use("/api", paymentsRouter);
   app.use("/api/dashboard", dashboardRouter);
+  app.use("/api/reports", reportsRouter);
   // As próximas etapas adicionam aqui: /api/payments...
 
   // ---- Tratamento de rotas inexistentes e de erros (sempre por último) ----

@@ -8,7 +8,8 @@ import { getDashboard, type DashboardData, type Period, type Totals } from "../.
 import { getHealth, type HealthResponse } from "../../api/health";
 import { PAYMENT_METHOD_LABELS } from "../../lib/labels";
 import { formatDate, formatDateTime, formatInteger, formatMoney, formatVariation } from "../../lib/format";
-import { PRESET_LABELS, presetPeriod, type PresetId } from "../../lib/period";
+import { PeriodFilter } from "../../components/PeriodFilter";
+import { presetPeriod, type PresetId } from "../../lib/period";
 import { FormErrors } from "../../components/FormErrors";
 import { StatusBadge } from "../orders/StatusBadge";
 import { useAuth } from "../auth/AuthContext";
@@ -43,19 +44,6 @@ export function HomePage() {
     getHealth().then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  function choosePreset(next: PresetId) {
-    setPreset(next);
-    if (next !== "custom") setPeriod(presetPeriod(next));
-  }
-
-  function changeDate(field: keyof Period, value: string) {
-    // Só busca quando as duas datas estão completas e na ordem certa (o backend valida de novo).
-    const next = { ...period, [field]: value };
-    setPeriod(next);
-  }
-
-  const customInvalid = preset === "custom" && (!period.from || !period.to || period.from > period.to);
-
   return (
     <>
       <div className="page-title">
@@ -75,31 +63,14 @@ export function HomePage() {
         </div>
       </div>
 
-      <div className="toolbar period-bar">
-        <label className="inline-label">
-          Período
-          <select value={preset} onChange={(e) => choosePreset(e.target.value as PresetId)}>
-            {(Object.keys(PRESET_LABELS) as PresetId[]).map((id) => (
-              <option key={id} value={id}>
-                {PRESET_LABELS[id]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {preset === "custom" && (
-          <>
-            <label className="inline-label">
-              De
-              <input type="date" value={period.from} onChange={(e) => changeDate("from", e.target.value)} />
-            </label>
-            <label className="inline-label">
-              Até
-              <input type="date" value={period.to} onChange={(e) => changeDate("to", e.target.value)} />
-            </label>
-          </>
-        )}
-      </div>
-      {customInvalid && <p className="alert alert-error">A data inicial não pode ser depois da data final.</p>}
+      <PeriodFilter
+        preset={preset}
+        period={period}
+        onChange={(nextPreset, nextPeriod) => {
+          setPreset(nextPreset);
+          setPeriod(nextPeriod);
+        }}
+      />
 
       <FormErrors error={error} />
       {!data && !error && <p className="page-message">Carregando indicadores…</p>}

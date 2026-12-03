@@ -38,7 +38,7 @@ export interface Totals {
   customersServed: number;
 }
 
-async function totalsFor(period: Period): Promise<Totals> {
+export async function totalsFor(period: Period): Promise<Totals> {
   const where = effectiveInPeriod(period);
   const [orders] = await prisma.$queryRaw<{ orders_count: number; revenue: string; customers: number }[]>`
     SELECT COUNT(*)::int AS orders_count,
