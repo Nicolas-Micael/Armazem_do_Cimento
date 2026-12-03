@@ -45,9 +45,21 @@ export function listReceipts(params: ReceiptListParams) {
 
 export const getReceipt = (id: string) => apiRequest<{ receipt: Receipt; events: ReceiptEvent[] }>(`/receipts/${id}`);
 
-export const createReceipt = (data: PaymentInput & { customerId?: string | null }) =>
+/** Saída do cliente que ainda aceita recebimento (confirmada em diante e com valor disponível). */
+export interface OpenOrder {
+  id: string;
+  code: string;
+  createdAt: string;
+  total: string;
+  available: string;
+}
+
+export const listOpenOrders = (customerId: string) =>
+  apiRequest<{ orders: OpenOrder[] }>(`/receipts/open-orders?customerId=${encodeURIComponent(customerId)}`);
+
+export const createReceipt = (data: PaymentInput & { customerId?: string | null; orderId?: string | null }) =>
   apiRequest<{ receipt: Receipt }>("/receipts", jsonBody("POST", data));
 
-/** Depois de registrado, só o cliente e as observações mudam. */
-export const updateReceipt = (id: string, data: { customerId?: string | null; notes?: string | null }) =>
+/** Depois de registrado, só o cliente, a saída (vínculo, uma vez) e as observações mudam. */
+export const updateReceipt = (id: string, data: { customerId?: string | null; orderId?: string; notes?: string | null }) =>
   apiRequest<{ receipt: Receipt }>(`/receipts/${id}`, jsonBody("PATCH", data));

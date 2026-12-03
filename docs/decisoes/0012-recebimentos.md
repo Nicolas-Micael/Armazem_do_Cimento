@@ -19,4 +19,12 @@ Aprovado por Nicolas em 03/12/2026 (opção A).
 ## Pontos em aberto
 - **P-I-1:** a tela filtra pela *data do recebimento informada*; o painel usa a *data da confirmação*. Podem diferir no mesmo período. Avisado na tela. Confirmar se deve unificar.
 - Leitura adotada da decisão 6 ("independente se foi confirmado ou não"): independe de ter cliente identificado; a regra "só Confirmado = recebido" continua.
-- Futuro (não pedido): vincular um recebimento avulso a uma saída (baixa), devolução financeira.
+- Futuro (não pedido): devolução financeira.
+
+## Atualização — indicar a saída (03/12/2026, pedido do Nicolas)
+Ao informar o cliente (no registro ou depois), dá para escolher a saída a que o recebimento se refere.
+- A lista (`GET /api/receipts/open-orders?customerId=`) traz só saídas do cliente, confirmadas em diante, com valor disponível.
+- Opcional: sem saída, o recebimento fica como entrada avulsa do cliente (ex.: adiantamento).
+- Mesmas regras dos pagamentos da saída: saída do mesmo cliente, não pendente/cancelada, valor dentro do disponível (saída travada na transação).
+- O vínculo é feito **uma vez**, no mesmo lançamento (sem duplicar valor), com auditoria `payment.link_order`. Para mudar a saída: estornar com motivo e registrar outro.
+- Depois de vinculado, o valor passa a contar no pagamento/saldo da saída (se Confirmado, reduz o "a receber"). Isso amplia a decisão "só cliente e observações editáveis": agora também o vínculo com a saída.

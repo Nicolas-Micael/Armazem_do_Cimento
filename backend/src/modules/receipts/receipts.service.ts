@@ -12,7 +12,10 @@ import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.
 import { Decimal, moneyToString } from "../../lib/money.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { accountNames, createPaymentRow, resolveAccount } from "../payments/payments.service.js";
+import { accountNames, createPaymentRow, lockOrder, resolveAccount } from "../payments/payments.service.js";
+import { summarizePayments } from "../payments/payments.calculations.js";
+import { EFFECTIVE_STATUSES } from "../dashboard/dashboard.service.js";
+import { formatOrderCode } from "../orders/orders.mapper.js";
 import { paymentAuditSnapshot, paymentInclude, toPublicPayment } from "../payments/payments.mapper.js";
 import type { CreateReceiptInput, ReceiptListQuery, UpdateReceiptInput } from "./receipts.schemas.js";
 
@@ -26,7 +29,61 @@ async function assertCustomer(tx: Tx, customerId: string) {
   if (!customer) throw new ValidationError("Cliente não encontrado.", [{ field: "customerId", message: "Cliente não encontrado." }]);
 }
 
-/** Registra um recebimento sem saída. O cliente é opcional ("não identificado"). */
+
+const brl = (value: Decimal) => `R$ ${value.toFixed(2).replace(".", ",")}`;
+
+/**
+ * Confere se um recebimento pode ser vinculado à saída: saída confirmada em diante, do mesmo cliente e com valor
+ * disponível (mesma regra dos pagamentos da saída). Trava a saída para duas pessoas não passarem do total juntas.
+ * `ignorePaymentId`: o próprio lançamento, quando ele já existe (ainda sem saída, então não entra na soma).
+ */
+async function assertOrderCanReceive(tx: Tx, orderId: string, customerId: string, amount: Decimal) {
+  await lockOrder(tx, orderId);
+  const order = await tx.order.findUnique({ where: { id: orderId } });
+  if (!order) throw new ValidationError("Saída não encontrada.", [{ field: "orderId", message: "Saída não encontrada." }]);
+  if (order.customerId !== customerId) {
+    const message = "Esta saída é de outro cliente.";
+    throw new ValidationError(message, [{ field: "orderId", message }]);
+  }
+  if (!(EFFECTIVE_STATUSES as readonly string[]).includes(order.status)) {
+    throw new ConflictError(
+      order.status === "PENDING" ? "A saída ainda está pendente. Só saídas confirmadas recebem pagamentos." : "Saídas canceladas não recebem pagamentos.",
+    );
+  }
+  const existing = await tx.payment.findMany({ where: { orderId }, select: { amount: true, status: true } });
+  const summary = summarizePayments(
+    new Decimal(order.total.toString()),
+    existing.map((payment) => ({ amount: new Decimal(payment.amount.toString()), status: payment.status })),
+  );
+  if (amount.gt(summary.available)) {
+    throw new ConflictError(
+      summary.available.lte(0)
+        ? "Esta saída não tem valor disponível para novos pagamentos."
+        : `O valor passa do disponível para novos registros desta saída (${brl(summary.available)}).`,
+    );
+  }
+}
+
+/** Saídas do cliente que ainda aceitam recebimento (confirmadas em diante e com valor disponível). */
+export async function listOpenOrders(customerId: string) {
+  const orders = await prisma.order.findMany({
+    where: { customerId, status: { in: [...EFFECTIVE_STATUSES] } },
+    orderBy: { number: "desc" },
+    select: { id: true, number: true, total: true, createdAt: true, payments: { select: { amount: true, status: true } } },
+  });
+  return orders
+    .map((order) => {
+      const summary = summarizePayments(
+        new Decimal(order.total.toString()),
+        order.payments.map((payment) => ({ amount: new Decimal(payment.amount.toString()), status: payment.status })),
+      );
+      return { id: order.id, code: formatOrderCode(order.number), createdAt: order.createdAt.toISOString(), total: moneyToString(summary.total), available: moneyToString(summary.available), _available: summary.available };
+    })
+    .filter((order) => order._available.gt(0))
+    .map(({ _available, ...order }) => order);
+}
+
+/** Registra um recebimento, com ou sem saída. O cliente é opcional ("não identificado"). */
 export async function createReceipt(actorId: string, input: CreateReceiptInput) {
   return prisma.$transaction(async (tx) => {
     const amount = new Decimal(input.amount);
@@ -34,8 +91,9 @@ export async function createReceipt(actorId: string, input: CreateReceiptInput) 
       throw new ValidationError("O valor deve ser maior que zero.", [{ field: "amount", message: "O valor deve ser maior que zero." }]);
     }
     if (input.customerId) await assertCustomer(tx, input.customerId);
+    if (input.orderId) await assertOrderCanReceive(tx, input.orderId, input.customerId!, amount);
     const account = await resolveAccount(tx, input.method, input.accountId);
-    const created = await createPaymentRow(tx, actorId, { orderId: null, customerId: input.customerId ?? null }, input, amount, account.id);
+    const created = await createPaymentRow(tx, actorId, { orderId: input.orderId ?? null, customerId: input.customerId ?? null }, input, amount, account.id);
     return toPublicPayment(created, await accountNames(tx));
   });
 }
@@ -100,6 +158,7 @@ const AUDIT_TITLES: Record<string, string> = {
   "payment.clear": "Cheque compensado",
   "payment.reverse": "Recebimento estornado",
   "payment.identify_customer": "Cliente identificado",
+  "payment.link_order": "Vinculado à saída",
   "payment.update_notes": "Observações alteradas",
 };
 
@@ -112,6 +171,9 @@ function diffSnapshots(before: Snapshot | null, after: Snapshot | null) {
   const text = (value: unknown) => (typeof value === "string" && value ? value : null);
   if (before.customerName !== after.customerName) {
     changes.push({ field: "customer", label: "Cliente", before: text(before.customerName), after: text(after.customerName) });
+  }
+  if ((before.orderCode ?? null) !== (after.orderCode ?? null)) {
+    changes.push({ field: "order", label: "Saída", before: text(before.orderCode), after: text(after.orderCode) });
   }
   if ((before.notes ?? null) !== (after.notes ?? null)) {
     changes.push({ field: "notes", label: "Observações", before: text(before.notes), after: text(after.notes) });
@@ -152,11 +214,26 @@ export async function updateReceipt(actorId: string, id: string, input: UpdateRe
     }
     if (customerChanges && input.customerId) await assertCustomer(tx, input.customerId);
 
+    // Vincular a uma saída: só uma vez, só com cliente, e com as mesmas regras de saldo dos pagamentos da saída.
+    const linksOrder = input.orderId !== undefined && input.orderId !== current.orderId;
+    if (linksOrder) {
+      if (current.orderId) {
+        throw new ConflictError("Este recebimento já pertence a uma saída. Para mudar, estorne e registre outro.");
+      }
+      const customerId = customerChanges ? input.customerId : current.customerId;
+      if (!customerId) {
+        const message = "Para indicar a saída, escolha primeiro o cliente.";
+        throw new ValidationError(message, [{ field: "orderId", message }]);
+      }
+      await assertOrderCanReceive(tx, input.orderId!, customerId, new Decimal(current.amount.toString()));
+    }
+
     const { count } = await tx.payment.updateMany({
       // A condição de situação protege contra um estorno simultâneo.
       where: { id, status: { not: "REVERSED" } },
       data: {
         ...(customerChanges && { customerId: input.customerId ?? null }),
+        ...(linksOrder && { orderId: input.orderId }),
         ...(input.notes !== undefined && { notes: input.notes }),
       },
     });
@@ -168,7 +245,7 @@ export async function updateReceipt(actorId: string, id: string, input: UpdateRe
     if (JSON.stringify(before) !== JSON.stringify(after)) {
       await recordAudit(tx, {
         userId: actorId,
-        action: customerChanges ? "payment.identify_customer" : "payment.update_notes",
+        action: linksOrder ? "payment.link_order" : customerChanges ? "payment.identify_customer" : "payment.update_notes",
         entityType: "payment",
         entityId: id,
         before,

@@ -55,6 +55,7 @@ export function toPublicPayment(payment: PaymentWithRelations, accountNames: Map
 export function paymentAuditSnapshot(payment: PaymentWithRelations) {
   return {
     orderId: payment.orderId,
+    orderCode: payment.order ? formatOrderCode(payment.order.number) : null,
     customerId: payment.customerId,
     customerName: payment.customer?.name ?? null,
     notes: payment.notes,

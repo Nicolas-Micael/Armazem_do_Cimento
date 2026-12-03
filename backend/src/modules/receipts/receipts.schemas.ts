@@ -12,18 +12,35 @@ const optionalDate = z
 const customerIdSchema = z.string({ error: "Cliente inválido." }).trim().min(1, { error: "Cliente inválido." });
 
 /** Novo recebimento: os mesmos campos de um pagamento + cliente opcional (sem saída). */
-export const createReceiptSchema = createPaymentSchema.and(z.object({ customerId: customerIdSchema.nullable().optional() }));
+const orderIdSchema = z.string({ error: "Saída inválida." }).trim().min(1, { error: "Saída inválida." });
+
+/** Saída a que o recebimento se refere: só vale com cliente informado (e a saída precisa ser desse cliente). */
+const ORDER_NEEDS_CUSTOMER = "Para indicar a saída, escolha primeiro o cliente.";
+
+export const createReceiptSchema = createPaymentSchema
+  .and(z.object({ customerId: customerIdSchema.nullable().optional(), orderId: orderIdSchema.nullable().optional() }))
+  .refine((value) => !value.orderId || Boolean(value.customerId), { error: ORDER_NEEDS_CUSTOMER, path: ["orderId"] });
 
 /**
- * Correção depois do registro: SÓ cliente e observações (decisão de 03/12/2026).
+ * Correção depois do registro: cliente, saída (vínculo) e observações (decisões de 03/12/2026).
  * Valor, data, meio e conta se corrigem por estorno com motivo + novo lançamento.
  */
 export const updateReceiptSchema = z
   .strictObject(
-    { customerId: customerIdSchema.nullable().optional(), notes: optionalText(500, "Observações") },
-    { error: "Só o cliente e as observações podem ser alterados. Para corrigir valor, data, meio ou conta, estorne e registre de novo." },
+    {
+      customerId: customerIdSchema.nullable().optional(),
+      /** Vincula o recebimento a uma saída do cliente (só uma vez; para mudar, estornar e registrar de novo). */
+      orderId: orderIdSchema.optional(),
+      notes: optionalText(500, "Observações"),
+    },
+    { error: "Só o cliente, a saída e as observações podem ser alterados. Para corrigir valor, data, meio ou conta, estorne e registre de novo." },
   )
-  .refine((value) => value.customerId !== undefined || value.notes !== undefined, { error: "Informe o cliente ou as observações." });
+  .refine((value) => value.customerId !== undefined || value.orderId !== undefined || value.notes !== undefined, {
+    error: "Informe o cliente, a saída ou as observações.",
+  });
+
+/** Saídas abertas de um cliente (para escolher a que o recebimento se refere). */
+export const openOrdersQuerySchema = z.object({ customerId: customerIdSchema });
 
 /** Filtros da lista (?from=&to=&customerId=&unidentified=true&method=&accountId=&status=). Período pela data do recebimento. */
 export const receiptListQuerySchema = z
