@@ -1,8 +1,8 @@
 // Formulário para registrar um pagamento da saída.
 // A situação inicial NÃO é escolhida aqui: o backend decide pelo meio de pagamento.
 // A tela só avisa o que vai acontecer.
-import { useState, type FormEvent } from "react";
-import { registerPayment, type PaymentInput, type PaymentMethod, type ReceivingAccount } from "../../api/payments";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { type PaymentInput, type PaymentMethod, type ReceivingAccount } from "../../api/payments";
 import { FormErrors } from "../../components/FormErrors";
 import { MoneyInput } from "../../components/MoneyInput";
 import { formatMoney, moneyInputToApi } from "../../lib/format";
@@ -10,15 +10,20 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "../../lib/labels";
 import { accountRule, initialStatusHint } from "../../lib/payments";
 
 interface Props {
-  orderId: string;
+  /** Grava o lançamento (pagamento de uma saída ou recebimento avulso). */
+  submit: (data: PaymentInput) => Promise<unknown>;
   accounts: ReceivingAccount[];
-  /** Valor ainda disponível para novos registros (texto da API). */
-  available: string;
+  /** Valor ainda disponível para novos registros (texto da API); ausente nos recebimentos avulsos. */
+  available?: string;
+  title?: string;
+  submitLabel?: string;
+  /** Campos extras (ex.: cliente do recebimento avulso). */
+  extra?: ReactNode;
   onSaved: () => void;
   onCancel: () => void;
 }
 
-export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }: Props) {
+export function PaymentForm({ submit, accounts, available, title = "Registrar pagamento", submitLabel = "Registrar pagamento", extra, onSaved, onCancel }: Props) {
   const [method, setMethod] = useState<PaymentMethod>("PIX");
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -54,7 +59,7 @@ export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }:
     };
     setSubmitting(true);
     try {
-      await registerPayment(orderId, data);
+      await submit(data);
       onSaved();
     } catch (err) {
       setError(err);
@@ -65,7 +70,7 @@ export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }:
 
   return (
     <form className="card form-grid form-wide payment-form" onSubmit={handleSubmit} noValidate>
-      <h3 className="span-2">Registrar pagamento</h3>
+      <h3 className="span-2">{title}</h3>
       <FormErrors error={error} />
       <label>
         Meio de pagamento
@@ -86,7 +91,7 @@ export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }:
       <label>
         Valor
         <MoneyInput value={amount} onChange={setAmount} aria-label="Valor do pagamento" />
-        <span className="muted small">Disponível para novos registros: {formatMoney(available)}</span>
+        {available !== undefined && <span className="muted small">Disponível para novos registros: {formatMoney(available)}</span>}
       </label>
       {rule === "bank" ? (
         <label>
@@ -127,6 +132,7 @@ export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }:
           </label>
         </>
       )}
+      {extra}
       <label className="span-2">
         Observações
         <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
@@ -136,7 +142,7 @@ export function PaymentForm({ orderId, accounts, available, onSaved, onCancel }:
       </p>
       <div className="form-actions span-2">
         <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? "Registrando…" : "Registrar pagamento"}
+          {submitting ? "Registrando…" : submitLabel}
         </button>
         <button type="button" className="button-secondary" onClick={onCancel} disabled={submitting}>
           Cancelar

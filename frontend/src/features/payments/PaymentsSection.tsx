@@ -8,6 +8,7 @@ import {
   confirmPayment,
   getOrderPayments,
   listReceivingAccounts,
+  registerPayment,
   reversePayment,
   type OrderPayments,
   type Payment,
@@ -152,7 +153,7 @@ export function PaymentsSection({ orderId, orderTotal, onChanged }: Props) {
       </p>
 
       {registering && (
-        <PaymentForm orderId={orderId} accounts={accounts} available={summary.available} onSaved={() => void afterChange("Pagamento registrado.")} onCancel={() => setRegistering(false)} />
+        <PaymentForm submit={(data) => registerPayment(orderId, data)} accounts={accounts} available={summary.available} onSaved={() => void afterChange("Pagamento registrado.")} onCancel={() => setRegistering(false)} />
       )}
 
       {data.paymentTerm !== "IMMEDIATE" && (

@@ -42,8 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Financeiro",
     items: [
-      { label: "Contas a Receber", path: "/financeiro/contas-a-receber", icon: "money", implemented: false },
-      { label: "Contas a Pagar", path: "/financeiro/contas-a-pagar", icon: "money", implemented: false },
+      { label: "Recebimentos de Pagamentos", path: "/financeiro/recebimentos", icon: "money", implemented: true },
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-de-caixa", icon: "chart", implemented: false },
     ],
   },

@@ -12,6 +12,8 @@
 // - Em atraso: vencimentos anteriores a hoje com valor em aberto, já abatidos os Confirmados
 //   (os mais antigos primeiro), nas saídas efetivadas.
 // - A compensar (cheques) e Pendentes de conferência: valores ainda NÃO recebidos, mostrados à parte.
+//   Incluem os recebimentos avulsos (sem saída). O recebido também inclui os avulsos Confirmados, com ou sem
+//   cliente identificado; já o "a receber" só diminui com pagamentos de saídas (vínculo avulso→saída é etapa futura).
 import { Prisma } from "../../generated/prisma/client.js";
 import { Decimal, moneyToString, sumMoney } from "../../lib/money.js";
 import { prisma } from "../../lib/prisma.js";
@@ -54,8 +56,8 @@ export async function getFinancialIndicators(period: Period) {
       WHERE ${effective} AND p.status = 'CONFIRMED'`,
     prisma.$queryRaw<{ status: string; total: string; count: number }[]>`
       SELECT p.status::text AS status, SUM(p.amount)::text AS total, COUNT(*)::int AS count
-      FROM payments p JOIN orders o ON o.id = p.order_id
-      WHERE ${effective} AND p.status IN ('TO_CLEAR', 'PENDING') GROUP BY p.status`,
+      FROM payments p LEFT JOIN orders o ON o.id = p.order_id
+      WHERE (p.order_id IS NULL OR ${effective}) AND p.status IN ('TO_CLEAR', 'PENDING') GROUP BY p.status`,
     prisma.$queryRaw<{ id: string; order_id: string; sequence: number; due_date: string; amount: string }[]>`
       SELECT d.id, d.order_id, d.sequence, d.due_date::text AS due_date, d.amount::text AS amount
       FROM order_due_dates d JOIN orders o ON o.id = d.order_id

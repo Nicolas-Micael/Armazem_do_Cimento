@@ -7,7 +7,7 @@ import type { Role } from "../src/generated/prisma/client.js";
 
 /** Apaga todos os dados do banco de TESTE para cada teste começar do zero. */
 export async function resetDatabase() {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "order_status_history", "order_items", "orders", "audit_logs", "sessions", "customers", "sellers", "products", "users" RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE "payment_status_history", "payments", "order_status_history", "order_items", "orders", "audit_logs", "sessions", "customers", "sellers", "products", "users" RESTART IDENTITY CASCADE');
   // Vendedor padrão: saídas novas exigem vendedor, e a maioria dos testes não se importa com qual.
   await prisma.seller.create({ data: { id: TEST_SELLER_ID, name: "Vendedor Padrão de Teste" } });
 }
