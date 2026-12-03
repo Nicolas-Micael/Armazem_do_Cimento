@@ -5,12 +5,14 @@ import type { Period } from "../../api/dashboard";
 import { getSalesReport, type SalesReport } from "../../api/reports";
 import { FormErrors } from "../../components/FormErrors";
 import { PeriodFilter } from "../../components/PeriodFilter";
+import { SellerFilter } from "../../components/SellerFilter";
 import { formatDate, formatInteger, formatMoney } from "../../lib/format";
 import { presetPeriod, type PresetId } from "../../lib/period";
 
 export function SalesReportPage() {
   const [preset, setPreset] = useState<PresetId>("this-month");
   const [period, setPeriod] = useState<Period>(() => presetPeriod("this-month"));
+  const [sellerId, setSellerId] = useState("");
   const [data, setData] = useState<SalesReport | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -19,13 +21,13 @@ export function SalesReportPage() {
     if (!period.from || !period.to || period.from > period.to) return;
     let cancelled = false;
     setError(null);
-    getSalesReport(period)
+    getSalesReport(period, sellerId)
       .then((result) => !cancelled && setData(result))
       .catch((err: unknown) => !cancelled && setError(err));
     return () => {
       cancelled = true;
     };
-  }, [period]);
+  }, [period, sellerId]);
 
   return (
     <>
@@ -46,6 +48,10 @@ export function SalesReportPage() {
           setPeriod(nextPeriod);
         }}
       />
+
+      <div className="toolbar period-bar">
+        <SellerFilter value={sellerId} onChange={setSellerId} />
+      </div>
 
       <FormErrors error={error} />
       {!data && !error && <p className="page-message">Carregando relatório…</p>}

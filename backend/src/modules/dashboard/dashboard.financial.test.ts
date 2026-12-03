@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { createTestUser, loginAs, resetDatabase } from "../../../tests/helpers.js";
+import { createTestUser, loginAs, resetDatabase, TEST_SELLER_ID } from "../../../tests/helpers.js";
 import { todayInBusinessZone } from "./dashboard.period.js";
 
 const app = createApp();
@@ -22,7 +22,7 @@ async function setup() {
   /** Saída de quantity × R$ 100,00; confirmada por padrão. */
   async function order(quantity: number, paymentTerm = "IMMEDIATE", confirm = true) {
     const created = await admin.post("/api/orders").send({
-      customerId: customer.id, items: [{ productId: product.id, quantity }], paymentTerm, deliveryMode: "PICKUP",
+      customerId: customer.id, sellerId: TEST_SELLER_ID, items: [{ productId: product.id, quantity }], paymentTerm, deliveryMode: "PICKUP",
     });
     let body = created.body.order as { id: string; version: number };
     if (confirm) body = (await admin.post(`/api/orders/${body.id}/confirm`).send({ version: body.version })).body.order;

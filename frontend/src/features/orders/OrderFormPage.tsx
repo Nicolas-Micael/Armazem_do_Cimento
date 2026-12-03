@@ -20,6 +20,7 @@ import {
   type PaymentTerm,
 } from "../../api/orders";
 import { listProducts } from "../../api/products";
+import { listSellers, type Seller } from "../../api/sellers";
 import type { Customer, Product } from "../../api/types";
 import { FormErrors } from "../../components/FormErrors";
 import { MoneyInput } from "../../components/MoneyInput";
@@ -65,6 +66,8 @@ export function OrderFormPage() {
 
   const [loaded, setLoaded] = useState<Order | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  const [sellerId, setSellerId] = useState("");
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [quickCustomer, setQuickCustomer] = useState(false);
   const [rows, setRows] = useState<ItemRow[]>([emptyRow()]);
@@ -96,11 +99,15 @@ export function OrderFormPage() {
     listProducts({ status: "all" })
       .then(({ products }) => setProducts(products))
       .catch(setLoadError);
+    listSellers({ status: "all", pageSize: 100 })
+      .then(({ sellers }) => setSellers(sellers))
+      .catch(setLoadError);
     if (!id) return;
     getOrder(id)
       .then(({ order }) => {
         setLoaded(order);
         setCustomer({ id: order.customerId, name: order.customerName });
+        setSellerId(order.sellerId ?? "");
         setRows(
           order.items.map((item) => ({
             key: nextKey++,
@@ -190,6 +197,7 @@ export function OrderFormPage() {
   const problems = useMemo(() => {
     const list: string[] = [];
     if (!customer) list.push("Escolha o cliente.");
+    if (!sellerId) list.push("Escolha o vendedor.");
     if (!rows.some((row) => row.productId)) list.push("Adicione pelo menos um produto.");
     rows.forEach((row, index) => {
       if (!row.productId) return;
@@ -199,7 +207,7 @@ export function OrderFormPage() {
     if (discount.type !== "NONE" && !discount.value.trim()) list.push("Informe o valor do desconto geral.");
     if (loadedBags.trim() && !isWholeNumber(loadedBags)) list.push("Sacos carregados: use um número inteiro.");
     return list;
-  }, [customer, rows, discount, loadedBags]);
+  }, [customer, sellerId, rows, discount, loadedBags]);
 
   /** Salva a saída como Pendente (rascunho). Com `review`, abre a revisão para confirmar em seguida. */
   const save = useCallback(
@@ -209,6 +217,7 @@ export function OrderFormPage() {
       if (problems.length > 0 || !customer) return;
       const data: OrderData = {
         customerId: customer.id,
+        sellerId,
         ...calculationData(),
         operationType: "SALE",
         paymentTerm,
@@ -237,7 +246,7 @@ export function OrderFormPage() {
     },
     // calculationData lê o estado atual; refaz a função a cada render para o atalho Ctrl+S usar os valores novos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [problems, customer, rows, freight, discount, paymentTerm, deliveryMode, deliveryAddress, deliveryResponsible, driverName, helperName, vehicle, licensePlate, loadedBags, expectedDeliveryDate, deliveryNotes, notes, loaded, navigate],
+    [problems, customer, sellerId, rows, freight, discount, paymentTerm, deliveryMode, deliveryAddress, deliveryResponsible, driverName, helperName, vehicle, licensePlate, loadedBags, expectedDeliveryDate, deliveryNotes, notes, loaded, navigate],
   );
 
   // Ctrl+S salva como rascunho. A referência evita registrar o atalho de novo a cada digitação.
@@ -295,6 +304,21 @@ export function OrderFormPage() {
             Tipo de operação
             <select value="SALE" disabled aria-label="Tipo de operação">
               <option value="SALE">{OPERATION_TYPE_LABELS.SALE}</option>
+            </select>
+          </label>
+          <label>
+            Vendedor
+            <select value={sellerId} onChange={(e) => setSellerId(e.target.value)} required>
+              <option value="">Escolha o vendedor</option>
+              {/* Só ativos para saída nova; na edição, o vendedor já gravado continua aparecendo mesmo se inativo. */}
+              {sellers
+                .filter((seller) => seller.active || seller.id === loaded?.sellerId)
+                .map((seller) => (
+                  <option key={seller.id} value={seller.id}>
+                    {seller.name}
+                    {seller.active ? "" : " (inativo)"}
+                  </option>
+                ))}
             </select>
           </label>
           <label>

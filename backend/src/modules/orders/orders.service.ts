@@ -9,7 +9,7 @@ import { EFFECTIVE_STATUSES } from "../dashboard/dashboard.service.js";
 import { createFixedTermDueDate } from "../payments/dueDates.service.js";
 import { calculateOrderTotals } from "./orders.calculations.js";
 import { orderAuditSnapshot, orderInclude, toPublicOrder } from "./orders.mapper.js";
-import type { ConfirmOrderInput, CreateOrderInput, OrderListQuery, PreviewOrderInput, UpdateOrderInput } from "./orders.schemas.js";
+import type { ChangeSellerInput, ConfirmOrderInput, CreateOrderInput, OrderListQuery, PreviewOrderInput, UpdateOrderInput } from "./orders.schemas.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -122,6 +122,16 @@ async function loadCustomer(db: Tx, customerId: string, allowInactive: boolean) 
   return customer;
 }
 
+/** Vendedor da saída: precisa existir e estar ativo (o mesmo vendedor já gravado na saída é aceito mesmo inativo). */
+async function loadSeller(db: Tx, sellerId: string, currentSellerId: string | null = null) {
+  const seller = await db.seller.findUnique({ where: { id: sellerId } });
+  if (!seller) throw new ValidationError("Vendedor não encontrado.", [{ field: "sellerId", message: "Vendedor não encontrado." }]);
+  if (!seller.active && seller.id !== currentSellerId) {
+    throw new ValidationError("Este vendedor está inativo.", [{ field: "sellerId", message: `O vendedor "${seller.name}" está inativo.` }]);
+  }
+  return seller;
+}
+
 /** Calcula os valores sem salvar nada (a tela usa enquanto a pessoa digita). */
 export async function previewOrder(input: PreviewOrderInput) {
   const products = await loadProducts(prisma, input.items.map((item) => item.productId));
@@ -152,6 +162,7 @@ export async function previewOrder(input: PreviewOrderInput) {
 export async function createOrder(actorId: string, input: CreateOrderInput) {
   const order = await prisma.$transaction(async (tx) => {
     const customer = await loadCustomer(tx, input.customerId, false);
+    const seller = await loadSeller(tx, input.sellerId);
     const products = await loadProducts(tx, input.items.map((item) => item.productId));
     const built = buildItemsAndTotals(input, products);
 
@@ -159,6 +170,7 @@ export async function createOrder(actorId: string, input: CreateOrderInput) {
       data: {
         ...orderData(input, built.totals),
         customerId: customer.id,
+        sellerId: seller.id,
         customerNameSnapshot: customer.name,
         customerDocumentSnapshot: customer.document,
         createdById: actorId,
@@ -200,6 +212,7 @@ export async function updateOrder(actorId: string, id: string, input: UpdateOrde
 
     const sameCustomer = current.customerId === input.customerId;
     const customer = await loadCustomer(tx, input.customerId, sameCustomer);
+    const seller = await loadSeller(tx, input.sellerId, current.sellerId);
     const products = await loadProducts(
       tx,
       input.items.map((item) => item.productId),
@@ -214,6 +227,7 @@ export async function updateOrder(actorId: string, id: string, input: UpdateOrde
       data: {
         ...orderData(input, built.totals),
         customerId: customer.id,
+        sellerId: seller.id,
         customerNameSnapshot: customer.name,
         customerDocumentSnapshot: customer.document,
         version: { increment: 1 },
@@ -291,6 +305,7 @@ export async function listOrders(query: OrderListQuery) {
     // Forma de pagamento: saídas com pelo menos um pagamento ativo (não estornado) desse meio.
     ...(query.paymentMethod !== "all" && { payments: { some: { method: query.paymentMethod, status: { not: "REVERSED" as const } } } }),
     ...(query.customerId && { customerId: query.customerId }),
+    ...(query.sellerId && { sellerId: query.sellerId === "none" ? null : query.sellerId }),
     ...(query.productId && { items: { some: { productId: query.productId } } }),
     ...((query.from || query.to) && {
       createdAt: {
@@ -392,6 +407,43 @@ export async function confirmOrder(actorId: string, id: string, input: ConfirmOr
       after: orderAuditSnapshot(confirmed),
     });
     return confirmed;
+  });
+  return toPublicOrder(order);
+}
+
+/**
+ * Corrige o vendedor de uma saída depois de confirmada (só ADM, rota protegida).
+ * Não mexe em valores, status nem pagamentos. A troca fica na auditoria (antes e depois).
+ * Saída pendente se edita normalmente; saída cancelada não muda.
+ */
+export async function changeOrderSeller(actorId: string, id: string, input: ChangeSellerInput) {
+  const order = await prisma.$transaction(async (tx) => {
+    const current = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    if (!current) throw new NotFoundError("Pedido não encontrado.");
+    if (current.status === "PENDING") throw new ConflictError("Saída pendente: edite a saída para trocar o vendedor.");
+    if (current.status === "CANCELLED") throw new ConflictError("Saída cancelada não pode ser alterada.");
+    if (current.version !== input.version) {
+      throw new ConflictError("Esta saída foi alterada por outra pessoa. Recarregue a página e confira antes de salvar.");
+    }
+    if (current.sellerId === input.sellerId) throw new ConflictError("Esse já é o vendedor da saída.");
+    const seller = await loadSeller(tx, input.sellerId);
+
+    const { count } = await tx.order.updateMany({
+      where: { id, version: input.version, status: current.status },
+      data: { sellerId: seller.id, version: { increment: 1 } },
+    });
+    if (count === 0) throw new ConflictError("Esta saída foi alterada por outra pessoa. Recarregue a página e confira antes de salvar.");
+
+    const updated = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    await recordAudit(tx, {
+      userId: actorId,
+      action: "order.change_seller",
+      entityType: "order",
+      entityId: id,
+      before: orderAuditSnapshot(current),
+      after: orderAuditSnapshot(updated),
+    });
+    return updated;
   });
   return toPublicOrder(order);
 }

@@ -19,6 +19,7 @@ import { listProducts } from "../../api/products";
 import type { Customer, Page, Product } from "../../api/types";
 import { FormErrors } from "../../components/FormErrors";
 import { Pagination } from "../../components/Pagination";
+import { SellerFilter } from "../../components/SellerFilter";
 import { formatDateTime, formatInteger, formatMoney } from "../../lib/format";
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_TERM_LABELS } from "../../lib/labels";
 import { StatusBadge } from "./StatusBadge";
@@ -28,13 +29,14 @@ interface Filters {
   from: string;
   to: string;
   customerId: string;
+  sellerId: string;
   productId: string;
   paymentTerm: PaymentTerm | "all";
   paymentMethod: PaymentMethod | "all";
   status: OrderStatus | "all";
 }
 
-const NO_FILTERS: Filters = { search: "", from: "", to: "", customerId: "", productId: "", paymentTerm: "all", paymentMethod: "all", status: "all" };
+const NO_FILTERS: Filters = { search: "", from: "", to: "", customerId: "", sellerId: "", productId: "", paymentTerm: "all", paymentMethod: "all", status: "all" };
 
 /** Produtos da saída para a coluna "Produtos": o primeiro nome, ou "N produtos". */
 function productsSummary(order: OrderListItem): string {
@@ -186,6 +188,7 @@ export function OrdersPage() {
               ))}
             </select>
           </label>
+          <SellerFilter value={filters.sellerId} onChange={(sellerId) => change({ sellerId })} />
           <label>
             Produto
             <select value={filters.productId} onChange={(e) => change({ productId: e.target.value })}>
@@ -281,6 +284,7 @@ export function OrdersPage() {
                   {sortHeader("number", "Número")}
                   {sortHeader("createdAt", "Data")}
                   {sortHeader("customer", "Cliente")}
+                  <th>Vendedor</th>
                   <th>Produtos</th>
                   <th className="numeric">Quantidade</th>
                   <th className="numeric">Valor unitário</th>
@@ -299,6 +303,7 @@ export function OrdersPage() {
                     </td>
                     <td>{formatDateTime(order.createdAt)}</td>
                     <td>{order.customerName}</td>
+                    <td>{order.sellerName ?? <span className="muted">Sem vendedor</span>}</td>
                     <td>{productsSummary(order)}</td>
                     <td className="numeric">{formatInteger(order.items.reduce((sum, item) => sum + item.quantity, 0))} sacos</td>
                     <td className="numeric">{unitPriceSummary(order)}</td>

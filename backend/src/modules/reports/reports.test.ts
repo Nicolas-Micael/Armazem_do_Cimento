@@ -21,7 +21,7 @@ async function setup() {
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
 /** Saída direta no banco: quantity sacos a R$ 38,90, mais frete e desconto opcionais. */
-async function insertOrder(ctx: Ctx, status: OrderStatus, createdAt: string, quantity: number, extra: { freight?: string; discount?: string } = {}) {
+async function insertOrder(ctx: Ctx, status: OrderStatus, createdAt: string, quantity: number, extra: { freight?: string; discount?: string; sellerId?: string | null } = {}) {
   const line = (BigInt(quantity) * 3890n);
   const freight = BigInt(Math.round(Number(extra.freight ?? "0") * 100));
   const discount = BigInt(Math.round(Number(extra.discount ?? "0") * 100));
@@ -31,6 +31,7 @@ async function insertOrder(ctx: Ctx, status: OrderStatus, createdAt: string, qua
       customerId: ctx.customer.id,
       customerNameSnapshot: ctx.customer.name,
       status,
+      sellerId: extra.sellerId ?? null,
       subtotal: money(line),
       freightAmount: money(freight),
       discountAmount: money(discount),
@@ -65,6 +66,7 @@ describe("GET /api/reports/sales", () => {
     const { body } = await ctx.admin.get("/api/reports/sales?from=2026-11-01&to=2026-11-30");
     expect(body).toEqual({
       period: { from: "2026-11-01", to: "2026-11-30" },
+      sellerId: null,
       ordersCount: 4,
       bagsSold: 15,
       salesTotal: "633.49", // 439,00 + 116,69 + 38,90 + 38,90
@@ -109,5 +111,23 @@ describe("GET /api/reports/sales", () => {
     expect(report.bagsSold).toBe(dash.bagsSold);
     expect(report.salesTotal).toBe(dash.revenue);
     expect(report.ordersCount).toBe(dash.ordersCount);
+  });
+
+  it("filtra por vendedor, por \"sem vendedor\" e combina com o período", async () => {
+    const ctx = await setup();
+    const ana = await prisma.seller.create({ data: { name: "Ana" } });
+    const caio = await prisma.seller.create({ data: { name: "Caio" } });
+    await insertOrder(ctx, "CONFIRMED", "2026-11-10T15:00:00Z", 10, { sellerId: ana.id }); // 389,00
+    await insertOrder(ctx, "COMPLETED", "2026-11-11T15:00:00Z", 3, { sellerId: ana.id }); // 116,70
+    await insertOrder(ctx, "CONFIRMED", "2026-11-12T15:00:00Z", 2, { sellerId: caio.id }); // 77,80
+    await insertOrder(ctx, "CANCELLED", "2026-11-13T15:00:00Z", 50, { sellerId: ana.id }); // fora
+    await insertOrder(ctx, "CONFIRMED", "2026-11-14T15:00:00Z", 1); // sem vendedor, 38,90
+    await insertOrder(ctx, "CONFIRMED", "2026-10-14T15:00:00Z", 9, { sellerId: ana.id }); // fora do período
+    const nov = "from=2026-11-01&to=2026-11-30";
+    expect((await ctx.admin.get(`/api/reports/sales?${nov}&sellerId=${ana.id}`)).body).toMatchObject({ sellerId: ana.id, bagsSold: 13, ordersCount: 2, salesTotal: "505.70" });
+    expect((await ctx.admin.get(`/api/reports/sales?${nov}&sellerId=${caio.id}`)).body).toMatchObject({ bagsSold: 2, salesTotal: "77.80" });
+    expect((await ctx.admin.get(`/api/reports/sales?${nov}&sellerId=none`)).body).toMatchObject({ bagsSold: 1, salesTotal: "38.90" });
+    // Sem filtro: a soma dos vendedores + sem vendedor = total geral.
+    expect((await ctx.admin.get(`/api/reports/sales?${nov}`)).body).toMatchObject({ bagsSold: 16, salesTotal: "622.40" });
   });
 });

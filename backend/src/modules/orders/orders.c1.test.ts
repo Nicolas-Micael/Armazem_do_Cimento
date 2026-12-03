@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { createTestUser, loginAs, resetDatabase } from "../../../tests/helpers.js";
+import { createTestUser, loginAs, resetDatabase, TEST_SELLER_ID } from "../../../tests/helpers.js";
 import { diffOrderSnapshots } from "./orders.history.js";
 
 const app = createApp();
@@ -24,6 +24,7 @@ type Ctx = Awaited<ReturnType<typeof setup>>;
 function body(ctx: Ctx, overrides: Record<string, unknown> = {}) {
   return {
     customerId: ctx.alpha.id,
+    sellerId: TEST_SELLER_ID,
     items: [{ productId: ctx.cpII.id, quantity: 10 }],
     freightAmount: "0",
     paymentTerm: "IMMEDIATE",

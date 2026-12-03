@@ -45,6 +45,8 @@ const calculationFields = {
 
 const orderFields = {
   customerId: z.string({ error: "Escolha o cliente." }).min(1, { error: "Escolha o cliente." }),
+  // Vendedor responsável: obrigatório em saídas novas (decisão de 03/12/2026).
+  sellerId: z.string({ error: "Escolha o vendedor." }).min(1, { error: "Escolha o vendedor." }),
   ...calculationFields,
   paymentTerm: z.enum(["IMMEDIATE", "TERM_10_DAYS", "TERM_15_DAYS", "TERM_30_DAYS", "NEGOTIATED"], {
     error: "Escolha a condição de pagamento.",
@@ -99,6 +101,8 @@ export const orderListQuerySchema = z
     from: optionalDate,
     to: optionalDate,
     customerId: z.string().trim().min(1).optional(),
+    // Id do vendedor, ou "none" para as saídas sem vendedor (anteriores ao cadastro).
+    sellerId: z.string().trim().min(1).optional(),
     productId: z.string().trim().min(1).optional(),
     paymentTerm: z.enum(["IMMEDIATE", "TERM_10_DAYS", "TERM_15_DAYS", "TERM_30_DAYS", "NEGOTIATED", "all"]).default("all"),
     paymentMethod: z.enum(["CASH", "PIX", "CHECK", "DEPOSIT", "DEBIT_CARD", "CREDIT_CARD", "TRANSFER", "all"]).default("all"),
@@ -158,3 +162,11 @@ export const cancelOrderSchema = z.object({ version: versionSchema, reason: reas
 export type AdvanceOrderInput = z.infer<typeof advanceOrderSchema>;
 export type RevertOrderInput = z.infer<typeof revertOrderSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
+
+/** Corrigir o vendedor de uma saída já confirmada (só ADM, com auditoria). */
+export const changeSellerSchema = z.object({
+  version: versionSchema,
+  sellerId: z.string({ error: "Escolha o vendedor." }).min(1, { error: "Escolha o vendedor." }),
+});
+
+export type ChangeSellerInput = z.infer<typeof changeSellerSchema>;

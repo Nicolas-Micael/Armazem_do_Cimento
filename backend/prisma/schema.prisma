@@ -122,6 +122,21 @@ model Customer {
   @@map("customers")
 }
 
+/// Vendedor: cadastro simples, SEM login (não é um perfil de usuário). Nunca é apagado: é desativado,
+/// e as saídas continuam ligadas a ele.
+model Seller {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  phone     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@map("sellers")
+}
+
 /// Produto vendido (ex.: cimento CP II 50 kg). Nunca é apagado: é desativado.
 model Product {
   id           String   @id @default(uuid())
@@ -191,6 +206,9 @@ model Order {
   number                   Int                @unique @default(autoincrement())
   customerId               String             @map("customer_id")
   customer                 Customer           @relation(fields: [customerId], references: [id])
+  /// Vendedor responsável. Obrigatório nas saídas novas; fica vazio nas anteriores ("Sem vendedor").
+  sellerId                 String?            @map("seller_id")
+  seller                   Seller?            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   /// Nome e documento do cliente NA DATA do pedido (o cadastro pode mudar depois).
   customerNameSnapshot     String             @map("customer_name_snapshot")
   customerDocumentSnapshot String?            @map("customer_document_snapshot")
@@ -238,6 +256,7 @@ model Order {
   dueDates      OrderDueDate[]
 
   @@index([customerId])
+  @@index([sellerId])
   @@index([status])
   @@index([createdAt])
   @@map("orders")

@@ -7,6 +7,7 @@ import { Decimal } from "../../lib/money.js";
 export const orderInclude = {
   items: { orderBy: { position: "asc" } },
   createdBy: { select: { name: true } },
+  seller: { select: { name: true } },
   statusHistory: { orderBy: { changedAt: "asc" }, include: { changedBy: { select: { name: true } } } },
 } satisfies Prisma.OrderInclude;
 
@@ -30,6 +31,8 @@ export function toPublicOrder(order: OrderWithRelations) {
     customerId: order.customerId,
     customerName: order.customerNameSnapshot,
     customerDocument: order.customerDocumentSnapshot,
+    sellerId: order.sellerId,
+    sellerName: order.seller?.name ?? null,
     items: order.items.map((item) => ({
       id: item.id,
       productId: item.productId,

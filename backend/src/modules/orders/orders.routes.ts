@@ -8,6 +8,7 @@ import * as controller from "./orders.controller.js";
 import {
   advanceOrderSchema,
   cancelOrderSchema,
+  changeSellerSchema,
   confirmOrderSchema,
   createOrderSchema,
   previewOrderSchema,
@@ -33,3 +34,5 @@ ordersRouter.post("/:id/confirm", authorize("ADMIN"), validateBody(confirmOrderS
 ordersRouter.post("/:id/advance", authorize("ADMIN", "FINANCEIRO"), validateBody(advanceOrderSchema), controller.advance);
 ordersRouter.post("/:id/revert", authorize("ADMIN"), validateBody(revertOrderSchema), controller.revert);
 ordersRouter.post("/:id/cancel", authorize("ADMIN"), validateBody(cancelOrderSchema), controller.cancel);
+// Corrigir o vendedor depois da confirmação: só o ADM (não altera valores; fica na auditoria).
+ordersRouter.post("/:id/seller", authorize("ADMIN"), validateBody(changeSellerSchema), controller.changeSeller);
