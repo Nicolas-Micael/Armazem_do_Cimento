@@ -9,6 +9,7 @@ import { FormErrors } from "../../components/FormErrors";
 import { formatDate, formatDateTime, formatMoney } from "../../lib/format";
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "../../lib/labels";
 import { availableActions, type PaymentAction } from "../../lib/payments";
+import { OrderSelect } from "./OrderSelect";
 import { CustomerPicker } from "../orders/CustomerPicker";
 
 interface Props {
@@ -28,6 +29,7 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
   const [editing, setEditing] = useState(false);
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [notes, setNotes] = useState("");
+  const [orderId, setOrderId] = useState("");
   const [action, setAction] = useState<PaymentAction | null>(null);
   const [accountId, setAccountId] = useState("");
   const [text, setText] = useState("");
@@ -59,6 +61,7 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
   function startEdit() {
     setCustomer(receipt!.customerId ? { id: receipt!.customerId, name: receipt!.customerName ?? "" } : null);
     setNotes(receipt!.notes ?? "");
+    setOrderId("");
     setFormError(null);
     setEditing(true);
   }
@@ -68,12 +71,19 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
     setWorking(true);
     setFormError(null);
     try {
-      const body: { customerId?: string | null; notes?: string | null } = { notes: notes.trim() || null };
+      const body: { customerId?: string | null; orderId?: string; notes?: string | null } = { notes: notes.trim() || null };
       if (!customerLocked) body.customerId = customer?.id ?? null;
+      if (!receipt.orderId && orderId) body.orderId = orderId;
       await updateReceipt(receipt.id, body);
       setEditing(false);
       await load();
-      onChanged(customer && !receipt.customerId ? "Cliente identificado. O valor do recebimento não mudou." : "Recebimento atualizado.");
+      onChanged(
+        orderId && !receipt.orderId
+          ? "Recebimento vinculado à saída. O valor não mudou."
+          : customer && !receipt.customerId
+            ? "Cliente identificado. O valor do recebimento não mudou."
+            : "Recebimento atualizado.",
+      );
     } catch (err) {
       setFormError(err);
     } finally {
@@ -138,7 +148,17 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
           </>
         )}
         <dt>Saída</dt>
-        <dd>{receipt.orderId ? <Link to={`/pedidos/${receipt.orderId}`}>{receipt.orderCode}</Link> : "Sem saída (recebimento avulso)"}</dd>
+        <dd>
+          {receipt.orderId ? <Link to={`/pedidos/${receipt.orderId}`}>{receipt.orderCode}</Link> : "Sem saída (recebimento avulso)"}
+          {canEdit && !receipt.orderId && receipt.customerId && !editing && (
+            <>
+              {" "}
+              <button type="button" className="button-link" onClick={startEdit}>
+                Vincular a uma saída
+              </button>
+            </>
+          )}
+        </dd>
         <dt>Observações</dt>
         <dd>
           {receipt.notes ?? "—"}
@@ -159,7 +179,7 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
 
       {editing && (
         <div className="confirm-panel card">
-          <h3>Alterar cliente e observações</h3>
+          <h3>Alterar cliente, saída e observações</h3>
           <p className="muted small">
             O valor, a data, o meio e a conta não mudam aqui. Para corrigir esses dados, estorne o recebimento (com motivo) e registre outro.
           </p>
@@ -169,6 +189,8 @@ export function ReceiptDetail({ id, accounts, onChanged, onClose }: Props) {
               <CustomerPicker selected={customer} onSelect={(picked) => setCustomer({ id: picked.id, name: picked.name })} onClear={() => setCustomer(null)} />
             </div>
           )}
+          {!receipt.orderId && <OrderSelect customerId={customerLocked ? null : (customer?.id ?? null)} value={orderId} onChange={setOrderId} />}
+          {receipt.orderId && <p className="muted small">Já vinculado à saída {receipt.orderCode}. Para mudar, estorne e registre outro recebimento.</p>}
           <label>
             Observações
             <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />

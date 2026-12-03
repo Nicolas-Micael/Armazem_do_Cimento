@@ -262,3 +262,91 @@ describe("integração com o painel", () => {
     expect((await ctx.admin.get(`/api/dashboard${q}`)).body.financial).toEqual(after);
   });
 });
+
+describe("indicar a saída a que o recebimento se refere", () => {
+  async function confirmedOrder(ctx: Ctx, customerId: string, quantity = 10) {
+    const created = (await ctx.financeiro.post("/api/orders").send({
+      customerId, sellerId: TEST_SELLER_ID, items: [{ productId: ctx.product.id, quantity }], paymentTerm: "IMMEDIATE", deliveryMode: "PICKUP",
+    })).body.order;
+    return (await ctx.admin.post(`/api/orders/${created.id}/confirm`).send({ version: created.version })).body.order as { id: string; total: string };
+  }
+
+  it("registra já com cliente e saída: mesmo valor entra no pagamento da saída e no saldo", async () => {
+    const ctx = await setup();
+    const order = await confirmedOrder(ctx, ctx.alpha.id); // total 1000,00
+    const receipt = await create(ctx, pix(ctx, "400.00", { customerId: ctx.alpha.id, orderId: order.id }));
+    expect(receipt).toMatchObject({ orderId: order.id, orderCode: "PED-000001", customerName: "Alfa Construções" });
+    const summary = (await ctx.admin.get(`/api/orders/${order.id}/payments`)).body.summary;
+    expect(summary).toMatchObject({ pending: "400.00", available: "600.00" });
+    expect(await prisma.payment.count()).toBe(1);
+  });
+
+  it("lista só as saídas abertas do cliente (confirmadas e com valor disponível)", async () => {
+    const ctx = await setup();
+    const open = await confirmedOrder(ctx, ctx.alpha.id);
+    const full = await confirmedOrder(ctx, ctx.alpha.id);
+    await confirmedOrder(ctx, ctx.beta.id);
+    await ctx.admin.post(`/api/orders/${full.id}/payments`).send({ method: "CASH", amount: full.total });
+    await ctx.financeiro.post("/api/orders").send({ customerId: ctx.alpha.id, sellerId: TEST_SELLER_ID, items: [{ productId: ctx.product.id, quantity: 1 }], paymentTerm: "IMMEDIATE", deliveryMode: "PICKUP" }); // pendente
+    const response = await ctx.financeiro.get(`/api/receipts/open-orders?customerId=${ctx.alpha.id}`);
+    expect(response.status).toBe(200);
+    expect(response.body.orders.map((o: { id: string }) => o.id)).toEqual([open.id]);
+    expect(response.body.orders[0]).toMatchObject({ total: "1000.00", available: "1000.00" });
+    expect((await ctx.financeiro.get("/api/receipts/open-orders")).status).toBe(400);
+  });
+
+  it("vincula depois, no mesmo lançamento, com auditoria; cliente e saída juntos também", async () => {
+    const ctx = await setup();
+    const order = await confirmedOrder(ctx, ctx.alpha.id);
+    const receipt = await create(ctx, pix(ctx, "250.50"));
+    const response = await ctx.financeiro.patch(`/api/receipts/${receipt.id}`).send({ customerId: ctx.alpha.id, orderId: order.id });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.receipt).toMatchObject({ id: receipt.id, amount: "250.50", orderId: order.id, orderCode: "PED-000001", customerName: "Alfa Construções" });
+    expect(await prisma.payment.count()).toBe(1);
+    const events = (await ctx.admin.get(`/api/receipts/${receipt.id}`)).body.events;
+    const link = events.find((e: { action: string }) => e.action === "payment.link_order");
+    expect(link.title).toBe("Vinculado à saída");
+    expect(link.changes).toContainEqual({ field: "order", label: "Saída", before: null, after: "PED-000001" });
+  });
+
+  it("recusa: saída sem cliente, de outro cliente, pendente, cancelada, acima do disponível e já vinculada", async () => {
+    const ctx = await setup();
+    const order = await confirmedOrder(ctx, ctx.alpha.id, 2); // 200,00
+    const other = await confirmedOrder(ctx, ctx.beta.id);
+    const pending = (await ctx.financeiro.post("/api/orders").send({ customerId: ctx.alpha.id, sellerId: TEST_SELLER_ID, items: [{ productId: ctx.product.id, quantity: 1 }], paymentTerm: "IMMEDIATE", deliveryMode: "PICKUP" })).body.order;
+    const receipt = await create(ctx, pix(ctx, "150.00"));
+    const link = (body: object) => ctx.financeiro.patch(`/api/receipts/${receipt.id}`).send(body);
+
+    expect((await link({ orderId: order.id })).status).toBe(400); // sem cliente
+    expect((await link({ customerId: ctx.alpha.id, orderId: other.id })).status).toBe(400); // saída de outro cliente
+    expect((await link({ customerId: ctx.alpha.id, orderId: pending.id })).status).toBe(409); // pendente
+    expect((await ctx.financeiro.post("/api/receipts").send(pix(ctx, "10.00", { orderId: order.id }))).status).toBe(400); // sem cliente no registro
+
+    const big = await create(ctx, pix(ctx, "250.00", { customerId: ctx.alpha.id }));
+    const tooMuch = await ctx.financeiro.patch(`/api/receipts/${big.id}`).send({ orderId: order.id });
+    expect(tooMuch.status).toBe(409);
+    expect(tooMuch.body.error.message).toMatch(/200,00/);
+
+    expect((await link({ customerId: ctx.alpha.id, orderId: order.id })).status).toBe(200); // 150 de 200: ok
+    expect((await link({ orderId: other.id })).status).toBe(409); // já vinculado
+    // Pelo saldo restante (50,00), outro de 100,00 já não cabe.
+    const second = await create(ctx, pix(ctx, "100.00", { customerId: ctx.alpha.id }));
+    expect((await ctx.financeiro.patch(`/api/receipts/${second.id}`).send({ orderId: order.id })).status).toBe(409);
+
+    const cancelled = await confirmedOrder(ctx, ctx.alpha.id);
+    await ctx.admin.post(`/api/orders/${cancelled.id}/cancel`).send({ version: 2, reason: "Teste de cancelamento" });
+    expect((await ctx.financeiro.post("/api/receipts").send(pix(ctx, "10.00", { customerId: ctx.alpha.id, orderId: cancelled.id }))).status).toBe(409);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
+  });
+
+  it("estornado não vincula; confirmado vinculado reduz o saldo da saída", async () => {
+    const ctx = await setup();
+    const order = await confirmedOrder(ctx, ctx.alpha.id);
+    const cash = await create(ctx, { method: "CASH", amount: "300.00", customerId: ctx.alpha.id });
+    await ctx.financeiro.patch(`/api/receipts/${cash.id}`).send({ orderId: order.id });
+    expect((await ctx.admin.get(`/api/orders/${order.id}/payments`)).body.summary).toMatchObject({ received: "300.00", balance: "700.00" });
+    const gone = await create(ctx, pix(ctx, "10.00", { customerId: ctx.alpha.id }));
+    await ctx.admin.post(`/api/payments/${gone.id}/reverse`).send({ reason: "Lançado errado" });
+    expect((await ctx.admin.patch(`/api/receipts/${gone.id}`).send({ orderId: order.id })).status).toBe(409);
+  });
+});

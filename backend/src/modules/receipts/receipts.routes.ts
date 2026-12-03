@@ -12,6 +12,7 @@ export const receiptsRouter = Router();
 receiptsRouter.use(...requireAuth, authorize("ADMIN", "FINANCEIRO"));
 
 receiptsRouter.get("/", controller.list);
+receiptsRouter.get("/open-orders", controller.openOrders);
 receiptsRouter.get("/:id", controller.get);
 receiptsRouter.post("/", validateBody(createReceiptSchema), controller.create);
 receiptsRouter.patch("/:id", validateBody(updateReceiptSchema), controller.update);
